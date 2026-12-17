@@ -196,8 +196,8 @@ and the public payment pages.
 ### Automatic upgrade to 1.54.1
 
 Licensed installations on the `main` channel with automatic mandatory
-updates enabled move from **1.53.4, 1.53.5 or 1.53.6 to 1.53.7**, then to **1.54.1**.
-Version 1.53.7 performs the transfer on the Docker host. The updater checks
+updates enabled move from **1.53.4 through 1.53.7 to 1.53.8**, then to **1.54.1**.
+Version 1.53.8 performs the transfer on the Docker host. The updater checks
 the license and signed releases before proceeding. Standard Compose and
 Cloudflare Tunnel installations with a shared PostgreSQL 16 database can
 complete both steps unattended.
@@ -233,7 +233,7 @@ Additional administrator accounts require individual verification.
 ### Updating from 1.53.2 or 1.53.3
 
 These versions need an administrator to start the first update. The
-database transfer runs automatically once 1.53.7 is installed and the
+database transfer runs automatically once 1.53.8 is installed and the
 [automatic upgrade requirements](#automatic-upgrade-to-1541) are met.
 
 If the updater already has the official release key, go straight to the
@@ -254,9 +254,9 @@ The official Ed25519 key fingerprint is
 `SHA256:Fk1ohkWqz0c5Hajl84GEQhyLQ+eSDaoA6ewc8PWO99M`.
 
 Sign in as a super-admin, open **Configuration → Updates** and click
-**Check for updates**. Choose **Update to v1.53.7**, enter the six-digit
+**Check for updates**. Choose **Update to v1.53.8**, enter the six-digit
 code from your authenticator and confirm with **Yes, update**. If the
-panel does not offer 1.53.7, contact support before proceeding.
+panel does not offer 1.53.8, contact support before proceeding.
 
 ### Automatic mandatory updates
 
