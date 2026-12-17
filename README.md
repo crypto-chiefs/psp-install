@@ -58,9 +58,11 @@ The current list of networks and assets is in the
 
 ## Under the hood
 
-Go backend, Next.js frontends, PostgreSQL, Formance Ledger and Caddy,
-shipped as a single Docker Compose stack. Everything runs on your server
-and your data stays with you.
+The Go backend, Next.js frontends, PostgreSQL, Formance Ledger and Caddy
+run on your server in a single Docker Compose stack. New 1.54.1 installations
+use separate PostgreSQL databases for the application and Ledger. The
+installer generates distinct credentials for the database administrator,
+schema migrations, application and Ledger.
 
 ## Requirements
 
@@ -105,8 +107,9 @@ downloads the latest release and starts the stack.
 - **Cloudflare Tunnel**: production on your own domain with **no inbound
   port at all** — see below.
 
-Open the link and finish the setup in the web wizard: create the admin
-account, set your branding, connect your Crypto Chief API keys, configure
+Open the link and create the administrator account in the setup wizard.
+Connect your authenticator app and store the recovery codes securely.
+Then set your branding, connect your Crypto Chief API keys and configure
 SMTP and your custom domains.
 
 Non-interactive install:
@@ -190,11 +193,48 @@ and the public payment pages.
 
 ## Updates
 
+### Automatic upgrade to 1.54.1
+
+Licensed installations on the `main` channel with automatic mandatory
+updates enabled move from **1.53.4 or 1.53.5 to 1.53.6**, then to **1.54.1**.
+Version 1.53.6 performs the transfer on the Docker host. The updater checks
+the license and signed releases before proceeding. Standard Compose and
+Cloudflare Tunnel installations with a shared PostgreSQL 16 database can
+complete both steps unattended.
+
+Allow for service downtime. Keep an independent backup of the installation
+and its configuration. On the Docker volume filesystem the transfer requires
+more than five times the current PostgreSQL data size plus 256 MiB of free
+space. Allow additional room for image builds.
+
+1. The updater checks the existing PostgreSQL 16 installation, disk space
+   and original super-admin account before pausing services.
+2. It makes a cold backup, verifies the checksums and tests a restore.
+   It keeps the original data volume and the backup on the host.
+3. It transfers application and Ledger data to separate databases on a new
+   volume and verifies account balances and service health before admitting
+   payments again.
+4. If the transfer fails before traffic resumes, the updater attempts to
+   restore the original installation. If it cannot verify recovery, keep
+   the installation offline for review. After the new databases start
+   accepting writes, automatic rollback stops to protect new transactions.
+
+Check **Configuration → Updates** for the running version and update status.
+If an update stops, retain all volumes and the installation directory,
+including `.update/pg153`. Have the host operator review `.update/update.log`
+before retrying. Do not reinstall or switch back to an older release on
+the new databases.
+
+After the transfer, sign in again with the original super-admin account.
+Administrators use an authenticator to sign in and confirm sensitive changes.
+Accounts without two-factor authentication complete setup at the next login.
+Additional administrator accounts require individual verification.
+
 ### Updating from 1.53.2 or 1.53.3
 
-Version 1.53.5 uses the existing shared PostgreSQL database. If your
-application and Ledger already use separate databases, skip this release.
-Back up the installation and allow for a service restart during the update.
+These versions need an administrator to start the first update. The
+database transfer runs automatically once 1.53.6 is installed and the
+[automatic upgrade requirements](#automatic-upgrade-to-1541) are met.
 
 If the updater already has the official release key, go straight to the
 admin panel. Otherwise, a host operator can run this one-time preparation
@@ -214,9 +254,9 @@ The official Ed25519 key fingerprint is
 `SHA256:Fk1ohkWqz0c5Hajl84GEQhyLQ+eSDaoA6ewc8PWO99M`.
 
 Sign in as a super-admin, open **Configuration → Updates** and click
-**Check for updates**. Choose **Update to v1.53.5**, enter the six-digit
-code from your authenticator and confirm with **Yes, update**. Check the
-displayed version once services restart.
+**Check for updates**. Choose **Update to v1.53.6**, enter the six-digit
+code from your authenticator and confirm with **Yes, update**. If the
+panel does not offer 1.53.6, contact support before proceeding.
 
 ### Automatic mandatory updates
 
@@ -230,15 +270,17 @@ the updater from the installation directory.
 docker compose up -d --no-deps --no-build --force-recreate updater
 ```
 
-### Registration and protection in 1.53.5
+### Merchant registration and protection
 
 Merchant self-registration is disabled by default. A super-admin can enable
 it under **Platform Settings → Features → Merchant Self-Registration**.
-Existing merchant accounts and invitations continue to work.
+Existing merchant accounts and invitations continue to work. Starting
+with 1.54.1, new projects created by merchants need administrator approval
+before an API key is issued.
 
 Check **Configuration → Updates** for the database and antivirus status.
-The update restarts PostgreSQL on its existing volume. Recognized unsafe
-startup items are isolated and checked again. If a check still fails,
+PostgreSQL checks its startup configuration before opening the database.
+Recognized unsafe items are isolated and checked again. If a check still fails,
 preserve the data and review the PostgreSQL logs with the host operator.
 
 ClamAV scans branding files and database large objects locally. The

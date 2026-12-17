@@ -96,7 +96,7 @@ for stack in "${stacks[@]}"; do
         grep -Fxq "WL_VENDOR_PUBKEY=$pub" "$file"
         grep -Fxq "CRYPTOCHIEF_ALLOWED_HOSTS=$hosts" "$file"
         expected=1
-        if [[ "$stack" == split ]]; then expected=4; fi
+        if [[ "$stack" == split ]] || { [[ "$stack" == current ]] && grep -q WL_OWNER_PASSWORD "$tmp/docker-compose.yml"; }; then expected=4; fi
         awk -F= -v expected="$expected" '
             /^(POSTGRES|WL_OWNER|WL_APP|FORMANCE_DB)_PASSWORD=/ {
                 if (NF != 2 || length($2) != 64 || $2 ~ /[^0-9a-f]/ || names[$1]++ || seen[$2]++) exit 1
