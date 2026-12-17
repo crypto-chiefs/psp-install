@@ -46,8 +46,8 @@ infrastructure from scratch.
 - **Flexible deployment.** Publish on a public IP with automatic TLS — or
   through a **Cloudflare Tunnel** with zero open inbound ports, on a VPS,
   behind NAT or on-prem.
-- **One-click updates.** Built-in updater with a version changelog, run
-  straight from the admin panel.
+- **Signed updates.** Review release notes and start supported updates in
+  the admin panel.
 
 ## Supported blockchains and assets
 
@@ -118,7 +118,15 @@ WL_LICENSE_KEY=<your-key> WL_MODE=server \
 
 Optional environment variables: `WL_DIR` sets the install directory (default
 `~/psp-crypto`), `WL_CHANNEL` sets the release branch (default `main`),
-`WL_LICENSE_API` overrides the license server URL.
+`WL_LICENSE_API` overrides the license server URL. Set `WL_VENDOR_PUBKEY`
+to the base64 field of the vendor's SSH Ed25519 public key for signed
+updates. Obtain it through a trusted vendor channel. If you use a custom
+provider endpoint, list its trusted DNS names in `CRYPTOCHIEF_ALLOWED_HOSTS`,
+separated by commas.
+
+On a fresh 1.54 installation the installer generates separate passwords
+for the PostgreSQL administrator, migrations, application and Ledger.
+Keep a protected backup of `.env` with your database backups.
 
 ### Install behind a Cloudflare Tunnel (Zero Trust)
 
@@ -183,13 +191,16 @@ and the public payment pages.
 
 ## Updating
 
-Open **Configuration -> Updates** in the admin panel: it shows the version
-changelog and updates the platform in one click. Manual alternative on the
-server:
+**Before upgrading to 1.54.0**, bring older installations to 1.53.2 and
+follow `UPGRADE-1.54.md` in the 1.54.0 release. Plan downtime and back up
+your data. An operator must transfer the database on the host before the
+updater can apply this version. The installer is for new installations only.
 
-```bash
-cd ~/psp-crypto && sh scripts/update.sh
-```
+For routine updates, check **Configuration → Updates** and read the release
+notes first. From 1.53.2 the updater requires `WL_VENDOR_PUBKEY`. If you
+added it to `.env` after installation, recreate the updater from the
+installation directory with `docker compose up -d --no-deps --force-recreate updater`.
+A super-admin confirms the update with an authenticator code.
 
 ## Uninstall
 
@@ -199,8 +210,9 @@ docker compose down -v
 cd / && rm -rf ~/psp-crypto
 ```
 
-Note: `down -v` deletes the database volumes. Back up first if you need the
-data.
+Back up your data first. `down -v` removes Compose-managed volumes.
+External database volumes, including those created during a 1.54 transfer,
+remain on the host.
 
 If you installed in the **Cloudflare Tunnel** mode, also clean up the
 resources the installer created in your Cloudflare account: delete the
@@ -215,7 +227,7 @@ pointing at `<tunnel-id>.cfargotunnel.com` in the zone's DNS.
 | Merchants | The provider's customers | **Your merchants**, onboarded by you |
 | Fees | Set by the provider | **Your fee plans** and billing |
 | Data | On the provider's servers | **On your server** — PostgreSQL and ledger you control |
-| Infrastructure | None to manage | One Docker Compose stack with one-click updates |
+| Infrastructure | None to manage | One Docker Compose stack with signed updates |
 
 ## FAQ
 
@@ -274,9 +286,8 @@ the stack starts in demo mode at `http://localhost:1337/install`. macOS and
 Windows (Git Bash) work for local evaluation.
 
 **How do updates work?**
-Open **Configuration -> Updates** in the admin panel: it shows the version
-changelog and updates the platform in one click. Or run
-`sh scripts/update.sh` from the install directory on the server.
+See [Updating](#updating) for signing requirements and the host-side
+database transfer needed when upgrading to 1.54.0.
 
 **How much does it cost?**
 The platform is licensed via installation keys. Contact the Crypto Chief
