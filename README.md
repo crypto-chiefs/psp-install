@@ -191,10 +191,17 @@ and the public payment pages.
 
 ## Updating
 
-**Before upgrading to 1.54.0**, bring older installations to 1.53.2 and
-follow `UPGRADE-1.54.md` in the 1.54.0 release. Plan downtime and back up
-your data. An operator must transfer the database on the host before the
-updater can apply this version. The installer is for new installations only.
+**The minimum version is 1.53.3.** This installer is for new installations.
+Existing shared databases require downtime during the upgrade to 1.54.0.
+Keep an independent backup and allow space for the database copy and image builds.
+
+- Licensed installations with an older automatic agent such as 1.53.1 can
+  receive 1.53.3 as the mandatory update. The 1.53.3 agent on the main channel
+  verifies the signed 1.54.0 release, checks a backup and transfers the database.
+- The 1.53.2 agent only reports the new minimum. A host operator must deploy
+  1.53.3 once on a healthy installation with a trusted release key.
+  Review the upgrade guide supplied with your license before scheduling the transition.
+- If your database is already split, do not install the 1.53.3 bridge.
 
 For routine updates, check **Configuration → Updates** and read the release
 notes first. From 1.53.2 the updater requires `WL_VENDOR_PUBKEY`. If you
@@ -286,8 +293,8 @@ the stack starts in demo mode at `http://localhost:1337/install`. macOS and
 Windows (Git Bash) work for local evaluation.
 
 **How do updates work?**
-See [Updating](#updating) for signing requirements and the host-side
-database transfer needed when upgrading to 1.54.0.
+See [Updating](#updating) for signing requirements and the automatic
+database transfer available through 1.53.3.
 
 **How much does it cost?**
 The platform is licensed via installation keys. Contact the Crypto Chief

@@ -517,7 +517,7 @@ if [ -e "$WL_DIR" ]; then
     if [ -d "$WL_DIR/.git" ]; then
         die "Found an existing installation in $WL_DIR.
     Check Configuration -> Updates and read the release notes before upgrading.
-    Upgrading to 1.54.0 requires a host-side database transfer from 1.53.2."
+    A 1.53.2 installation needs an operator to deploy 1.53.3 once for automatic transfer to 1.54.0."
     fi
     [ -z "$(ls -A "$WL_DIR" 2>/dev/null)" ] || die "$WL_DIR exists and is not empty. Remove it or set WL_DIR to another path."
 fi
