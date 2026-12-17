@@ -65,7 +65,7 @@ and your data stays with you.
 ## Requirements
 
 - A Linux server (Debian, Ubuntu, RHEL, Fedora, openSUSE, Arch or Alpine)
-  with 2+ GB RAM and 20 GB of disk. macOS and Windows (Git Bash) are fine
+  with enough memory for the application and an additional [3-4 GiB for ClamAV](https://docs.clamav.net/manual/Installing/Docker.html#memory-ram-requirements), plus at least 20 GB of disk. macOS and Windows (Git Bash) are fine
   for local evaluation.
 - Port 80 reachable from the internet (production installs) — Cloudflare
   forwards the wizard traffic to it; port 443 is needed once you add your
@@ -192,7 +192,7 @@ and the public payment pages.
 
 ### Updating from 1.53.2 or 1.53.3
 
-Version 1.53.4 uses the existing shared PostgreSQL database. If your
+Version 1.53.5 uses the existing shared PostgreSQL database. If your
 application and Ledger already use separate databases, skip this release.
 Back up the installation and allow for a service restart during the update.
 
@@ -214,13 +214,13 @@ The official Ed25519 key fingerprint is
 `SHA256:Fk1ohkWqz0c5Hajl84GEQhyLQ+eSDaoA6ewc8PWO99M`.
 
 Sign in as a super-admin, open **Configuration → Updates** and click
-**Check for updates**. Choose **Update to v1.53.4**, enter the six-digit
+**Check for updates**. Choose **Update to v1.53.5**, enter the six-digit
 code from your authenticator and confirm with **Yes, update**. Check the
 displayed version once services restart.
 
 ### Automatic mandatory updates
 
-Version 1.53.4 includes the official release key. Licensed installations on
+Versions starting with 1.53.4 include the official release key. Licensed installations on
 the `main` channel apply signed mandatory updates automatically by default
 after a successful license check. Optional updates still require approval.
 To require manual approval, set `WL_AUTO_UPDATE_MIN=0` in `.env` and recreate
@@ -229,6 +229,22 @@ the updater from the installation directory.
 ```bash
 docker compose up -d --no-deps --no-build --force-recreate updater
 ```
+
+### Registration and protection in 1.53.5
+
+Merchant self-registration is disabled by default. A super-admin can enable
+it under **Platform Settings → Features → Merchant Self-Registration**.
+Existing merchant accounts and invitations continue to work.
+
+Check **Configuration → Updates** for the database and antivirus status.
+The update restarts PostgreSQL on its existing volume. Recognized unsafe
+startup items are isolated and checked again. If a check still fails,
+preserve the data and review the PostgreSQL logs with the host operator.
+
+ClamAV scans branding files and database large objects locally. The
+definition updater needs outbound access to database.clamav.net.
+New branding uploads require a working scanner with recent definitions.
+Keep the private quarantine volumes when collecting diagnostics.
 
 ## Uninstall
 
