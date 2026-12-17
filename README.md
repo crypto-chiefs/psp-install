@@ -46,8 +46,8 @@ infrastructure from scratch.
 - **Flexible deployment.** Publish on a public IP with automatic TLS — or
   through a **Cloudflare Tunnel** with zero open inbound ports, on a VPS,
   behind NAT or on-prem.
-- **Signed updates.** Review release notes and start supported updates in
-  the admin panel.
+- **Signed updates.** Review releases in the admin panel and choose whether
+  mandatory updates install automatically.
 
 ## Supported blockchains and assets
 
@@ -118,15 +118,14 @@ WL_LICENSE_KEY=<your-key> WL_MODE=server \
 
 Optional environment variables: `WL_DIR` sets the install directory (default
 `~/psp-crypto`), `WL_CHANNEL` sets the release branch (default `main`),
-`WL_LICENSE_API` overrides the license server URL. Set `WL_VENDOR_PUBKEY`
-to the base64 field of the vendor's SSH Ed25519 public key for signed
-updates. Obtain it through a trusted vendor channel. If you use a custom
-provider endpoint, list its trusted DNS names in `CRYPTOCHIEF_ALLOWED_HOSTS`,
-separated by commas.
-
-On a fresh 1.54 installation the installer generates separate passwords
-for the PostgreSQL administrator, migrations, application and Ledger.
-Keep a protected backup of `.env` with your database backups.
+`WL_LICENSE_API` overrides the license server URL. The installer includes the
+official Ed25519 public key for signed updates. An explicit `WL_VENDOR_PUBKEY`
+must be the base64 field of the SSH public key. A different key prevents
+automatic updates.
+Set `WL_AUTO_UPDATE_MIN=0` to require manual approval of mandatory updates.
+If you use a custom provider endpoint, list its trusted DNS names in
+`CRYPTOCHIEF_ALLOWED_HOSTS`, separated by commas. Keep a protected backup
+of `.env` with your database backups.
 
 ### Install behind a Cloudflare Tunnel (Zero Trust)
 
@@ -189,25 +188,47 @@ If you later add a login gate in Cloudflare Access, scope the policy to the
 application covering everything would also gate incoming payment webhooks
 and the public payment pages.
 
-## Updating
+## Updates
 
-**The minimum version is 1.53.3.** This installer is for new installations.
-Existing shared databases require downtime during the upgrade to 1.54.0.
-Keep an independent backup and allow space for the database copy and image builds.
+### Updating from 1.53.2 or 1.53.3
 
-- Licensed installations with an older automatic agent such as 1.53.1 can
-  receive 1.53.3 as the mandatory update. The 1.53.3 agent on the main channel
-  verifies the signed 1.54.0 release, checks a backup and transfers the database.
-- The 1.53.2 agent only reports the new minimum. A host operator must deploy
-  1.53.3 once on a healthy installation with a trusted release key.
-  Review the upgrade guide supplied with your license before scheduling the transition.
-- If your database is already split, do not install the 1.53.3 bridge.
+Version 1.53.4 uses the existing shared PostgreSQL database. If your
+application and Ledger already use separate databases, skip this release.
+Back up the installation and allow for a service restart during the update.
 
-For routine updates, check **Configuration → Updates** and read the release
-notes first. From 1.53.2 the updater requires `WL_VENDOR_PUBKEY`. If you
-added it to `.env` after installation, recreate the updater from the
-installation directory with `docker compose up -d --no-deps --force-recreate updater`.
-A super-admin confirms the update with an authenticator code.
+If the updater already has the official release key, go straight to the
+admin panel. Otherwise, a host operator can run this one-time preparation
+from the installation directory on the Docker host. It requires Bash,
+OpenSSH and Docker Compose v2. Both the standard and Cloudflare Tunnel
+configurations on the `main` channel are supported.
+
+```bash
+cd ~/psp-crypto
+bash <(curl -fsSL https://raw.githubusercontent.com/crypto-chiefs/psp-install/main/scripts/prepare-updater.sh)
+```
+
+The helper checks the release key fingerprint, fills a missing or empty
+`WL_VENDOR_PUBKEY` in `.env` and recreates only the updater if needed.
+It stops if a different key is present or an update is in progress.
+The official Ed25519 key fingerprint is
+`SHA256:Fk1ohkWqz0c5Hajl84GEQhyLQ+eSDaoA6ewc8PWO99M`.
+
+Sign in as a super-admin, open **Configuration → Updates** and click
+**Check for updates**. Choose **Update to v1.53.4**, enter the six-digit
+code from your authenticator and confirm with **Yes, update**. Check the
+displayed version once services restart.
+
+### Automatic mandatory updates
+
+Version 1.53.4 includes the official release key. Licensed installations on
+the `main` channel apply signed mandatory updates automatically by default
+after a successful license check. Optional updates still require approval.
+To require manual approval, set `WL_AUTO_UPDATE_MIN=0` in `.env` and recreate
+the updater from the installation directory.
+
+```bash
+docker compose up -d --no-deps --no-build --force-recreate updater
+```
 
 ## Uninstall
 
@@ -218,8 +239,7 @@ cd / && rm -rf ~/psp-crypto
 ```
 
 Back up your data first. `down -v` removes Compose-managed volumes.
-External database volumes, including those created during a 1.54 transfer,
-remain on the host.
+External database volumes remain on the host.
 
 If you installed in the **Cloudflare Tunnel** mode, also clean up the
 resources the installer created in your Cloudflare account: delete the
@@ -293,8 +313,8 @@ the stack starts in demo mode at `http://localhost:1337/install`. macOS and
 Windows (Git Bash) work for local evaluation.
 
 **How do updates work?**
-See [Updating](#updating) for signing requirements and the automatic
-database transfer available through 1.53.3.
+See [Updates](#updates) for release key setup, admin panel instructions
+and automatic update settings.
 
 **How much does it cost?**
 The platform is licensed via installation keys. Contact the Crypto Chief

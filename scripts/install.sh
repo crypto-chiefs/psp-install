@@ -14,7 +14,8 @@
 #   WL_CHANNEL        release branch (default: main)
 #   WL_REPO           source repository slug
 #   WL_LICENSE_API    license server URL
-#   WL_VENDOR_PUBKEY  base64 field of the trusted vendor's SSH Ed25519 public key for updates
+#   WL_VENDOR_PUBKEY  override the bundled Ed25519 release key (SSH base64 field)
+#   WL_AUTO_UPDATE_MIN  set to 0 to require manual approval of mandatory updates
 #   CRYPTOCHIEF_ALLOWED_HOSTS  optional comma-separated additional provider hostnames
 #
 # Cloudflare Tunnel mode (WL_MODE=cloudflare) — skips those prompts too:
@@ -39,7 +40,10 @@ WL_CHANNEL="${WL_CHANNEL:-main}"
 WL_LICENSE_KEY="${WL_LICENSE_KEY:-}"
 WL_MODE="${WL_MODE:-}"
 WL_LICENSE_API="${WL_LICENSE_API:-https://license.crypto-chief.com}"
-WL_VENDOR_PUBKEY="${WL_VENDOR_PUBKEY:-}"
+# Pin the release key in the installer so the initial trust decision is
+# independent of the repository fetched by the updater.
+WL_VENDOR_PUBKEY="${WL_VENDOR_PUBKEY:-AAAAC3NzaC1lZDI1NTE5AAAAIMcNgV2t+z41klmjR2nfnGcFpmLuQNwx3KjzUP23iUON}"
+WL_AUTO_UPDATE_MIN="${WL_AUTO_UPDATE_MIN:-1}"
 CRYPTOCHIEF_ALLOWED_HOSTS="${CRYPTOCHIEF_ALLOWED_HOSTS:-}"
 
 CF_API="https://api.cloudflare.com/client/v4"
@@ -99,8 +103,7 @@ rand_hex() { # $1 = bytes
 write_database_passwords() {
     local name value seen=" "
     local names=(POSTGRES_PASSWORD)
-    # The 1.53.x migration treats split credentials as an existing migration.
-    # Only provision them on a fresh install of a stack with separate roles.
+    # Match the database roles defined by the selected Compose stack.
     local compose="$WL_DIR/docker-compose.yml"
     if [ "$WL_MODE" = cloudflare ]; then compose="$WL_DIR/docker-compose.cloudflare.yml"; fi
     [ -s "$compose" ] || die "Missing Compose definition in downloaded release."
@@ -116,9 +119,13 @@ write_database_passwords() {
     done
 }
 
-if [ -n "$WL_VENDOR_PUBKEY" ] && ! [[ "$WL_VENDOR_PUBKEY" =~ ^AAAAC3NzaC1lZDI1NTE5AAAAI[A-P][A-Za-z0-9+/]{42}$ ]]; then
+if ! [[ "$WL_VENDOR_PUBKEY" =~ ^AAAAC3NzaC1lZDI1NTE5AAAAI[A-P][A-Za-z0-9+/]{42}$ ]]; then
     die "WL_VENDOR_PUBKEY must be the base64 field of an SSH Ed25519 public key."
 fi
+case "$WL_AUTO_UPDATE_MIN" in
+    0|1) ;;
+    *) die "WL_AUTO_UPDATE_MIN must be 0 or 1." ;;
+esac
 case "$CRYPTOCHIEF_ALLOWED_HOSTS" in
     *[!a-zA-Z0-9.,\ -]*) die "CRYPTOCHIEF_ALLOWED_HOSTS expects a comma-separated list of DNS names." ;;
 esac
@@ -517,7 +524,7 @@ if [ -e "$WL_DIR" ]; then
     if [ -d "$WL_DIR/.git" ]; then
         die "Found an existing installation in $WL_DIR.
     Check Configuration -> Updates and read the release notes before upgrading.
-    A 1.53.2 installation needs an operator to deploy 1.53.3 once for automatic transfer to 1.54.0."
+    On 1.53.2 and 1.53.3, run prepare-updater.sh once if the release key is missing."
     fi
     [ -z "$(ls -A "$WL_DIR" 2>/dev/null)" ] || die "$WL_DIR exists and is not empty. Remove it or set WL_DIR to another path."
 fi
@@ -864,8 +871,10 @@ if [ ! -f "$WL_DIR/.env" ]; then
         echo "# Host path of this installation, used by the self-update sidecar."
         echo "WL_REPO_DIR=${WL_DIR}"
         echo "WL_CHANNEL=${WL_CHANNEL}"
-        echo "# Required for signed updates. Obtain this public key from a trusted vendor channel."
+        echo "# Trusted Ed25519 public key for signed platform updates."
         echo "WL_VENDOR_PUBKEY=${WL_VENDOR_PUBKEY}"
+        echo "# Set to 0 to require manual approval of mandatory updates."
+        echo "WL_AUTO_UPDATE_MIN=${WL_AUTO_UPDATE_MIN}"
         echo "# Optional additional HTTPS provider hosts, comma-separated."
         echo "CRYPTOCHIEF_ALLOWED_HOSTS=${CRYPTOCHIEF_ALLOWED_HOSTS}"
         echo
@@ -967,12 +976,12 @@ if [ ! -f "$WL_DIR/.env" ]; then
     unset POSTGRES_PASSWORD WL_OWNER_PASSWORD WL_APP_PASSWORD FORMANCE_DB_PASSWORD
     unset WL_PGDATA_VOLUME WL_PGDATA_EXTERNAL
     ok ".env created"
-    if [ -z "$WL_VENDOR_PUBKEY" ]; then
-        warn "For signed updates, set WL_VENDOR_PUBKEY in .env and recreate the updater before your first update."
-    fi
 else
     warn ".env already exists, keeping it as is."
 fi
+# Use the persisted key on first boot and after restarts. Never override an
+# existing installation's trust configuration through the Compose environment.
+unset WL_VENDOR_PUBKEY WL_AUTO_UPDATE_MIN
 
 # --- build and start ----------------------------------------------------------
 

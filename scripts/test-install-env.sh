@@ -15,6 +15,9 @@ sed -n '/^# --- \.env /,/^# --- build and start /p' "$installer" > "$tmp/write.i
 cat > "$tmp/run" <<'EOF'
 set -euo pipefail
 cd "$WL_DIR"
+if [[ "$1" == no_override ]]; then unset WL_VENDOR_PUBKEY; fi
+if [[ "$1" == manual ]]; then export WL_AUTO_UPDATE_MIN=0; fi
+if [[ "$1" == invalid_auto ]]; then export WL_AUTO_UPDATE_MIN=invalid; fi
 source setup.inc
 BOOTSTRAP_DOMAIN=bootstrap.example.com
 CF_TUNNEL_TOKEN=fixture
@@ -28,6 +31,7 @@ esac
 old_umask="$(umask)"
 source write.inc
 [[ "$(umask)" == "$old_umask" ]]
+[[ -z "${WL_VENDOR_PUBKEY+x}${WL_AUTO_UPDATE_MIN+x}" ]]
 if [[ "$1" != existing ]]; then
     [[ -z "${WL_PGDATA_VOLUME:-}${WL_PGDATA_EXTERNAL:-}" ]]
     [[ -z "${POSTGRES_PASSWORD:-}${WL_OWNER_PASSWORD:-}${WL_APP_PASSWORD:-}${FORMANCE_DB_PASSWORD:-}" ]]
@@ -52,7 +56,18 @@ reject() {
     [[ ! -f "$tmp/.env" ]]
 }
 
-for stack in legacy split; do
+assert_default_key() {
+    local key fingerprint
+    [[ "$(grep -c '^WL_VENDOR_PUBKEY=' "$tmp/.env")" == 1 ]]
+    key="$(sed -n 's/^WL_VENDOR_PUBKEY=//p' "$tmp/.env")"
+    printf 'ssh-ed25519 %s\n' "$key" > "$tmp/release.pub"
+    fingerprint="$(ssh-keygen -lf "$tmp/release.pub" -E sha256 | awk '{print $2}')"
+    [[ "$fingerprint" == 'SHA256:Fk1ohkWqz0c5Hajl84GEQhyLQ+eSDaoA6ewc8PWO99M' ]]
+}
+
+stacks=(legacy split)
+if [[ -n "${1:-}" ]]; then stacks=(legacy current); fi
+for stack in "${stacks[@]}"; do
     if [[ -n "${1:-}" ]]; then
         for file in docker-compose.yml docker-compose.cloudflare.yml; do
             if [[ "$stack" == legacy ]]; then
@@ -70,6 +85,10 @@ for stack in legacy split; do
         cp "$tmp/docker-compose.yml" "$tmp/docker-compose.cloudflare.yml"
     fi
     for mode in local server cloudflare; do
+        generate "$mode" no_override "" ""
+        assert_default_key
+        grep -Fxq WL_AUTO_UPDATE_MIN=1 "$tmp/.env"
+        rm "$tmp/.env"
         method=normal
         [[ "$mode" != local ]] || method=fallback
         generate "$mode" "$method" "$pub" "$hosts"
@@ -77,7 +96,7 @@ for stack in legacy split; do
         grep -Fxq "WL_VENDOR_PUBKEY=$pub" "$file"
         grep -Fxq "CRYPTOCHIEF_ALLOWED_HOSTS=$hosts" "$file"
         expected=1
-        [[ "$stack" == legacy ]] || expected=4
+        if [[ "$stack" == split ]]; then expected=4; fi
         awk -F= -v expected="$expected" '
             /^(POSTGRES|WL_OWNER|WL_APP|FORMANCE_DB)_PASSWORD=/ {
                 if (NF != 2 || length($2) != 64 || $2 ~ /[^0-9a-f]/ || names[$1]++ || seen[$2]++) exit 1
@@ -91,7 +110,7 @@ for stack in legacy split; do
             cloudflare) grep -Fxq COMPOSE_FILE=docker-compose.cloudflare.yml "$file" ;;
         esac
         if [[ -n "${1:-}" ]]; then
-            (cd "$tmp"; unset COMPOSE_FILE POSTGRES_PASSWORD WL_OWNER_PASSWORD WL_APP_PASSWORD FORMANCE_DB_PASSWORD WL_PGDATA_VOLUME WL_PGDATA_EXTERNAL
+            (cd "$tmp"; unset COMPOSE_FILE POSTGRES_PASSWORD WL_OWNER_PASSWORD WL_APP_PASSWORD FORMANCE_DB_PASSWORD WL_PGDATA_VOLUME WL_PGDATA_EXTERNAL WL_VENDOR_PUBKEY WL_AUTO_UPDATE_MIN
                 docker compose config --quiet)
         fi
         cp "$file" "$tmp/saved"
@@ -102,11 +121,15 @@ for stack in legacy split; do
     done
 done
 reject local normal wrong ""
+reject local invalid_auto "" ""
 reject server normal "$pub" $'bad\nname'
 reject server broken "$pub" ""
+# Exercise duplicate rejection even when both installed stacks use one role.
+echo "      WL_OWNER_PASSWORD: required" > "$tmp/docker-compose.yml"
 reject server duplicate "$pub" ""
 rm "$tmp/docker-compose.cloudflare.yml"
 reject cloudflare normal "$pub" ""
-generate local normal "" "" 2>/dev/null
-grep -Fxq WL_VENDOR_PUBKEY= "$tmp/.env"
-echo 'ok input checks, generator failures, existing installations and optional updater key'
+generate local manual "" "" 2>/dev/null
+assert_default_key
+grep -Fxq WL_AUTO_UPDATE_MIN=0 "$tmp/.env"
+echo 'ok input checks, generator failures, existing installations, pinned release key and explicit override'
